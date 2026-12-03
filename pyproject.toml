@@ -1,0 +1,25 @@
+[project]
+name = "tldwatch"
+version = "0.1.0"
+description = "Personal CLI that turns lecture videos into timestamped text using local faster-whisper."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "faster-whisper>=1.1.0",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# NVIDIA runtime libs that CTranslate2 needs for GPU (~1 GB download).
+# Skip this extra if you already have CUDA 12 + cuDNN 9 installed system-wide.
+cuda = [
+    "nvidia-cublas-cu12",
+    "nvidia-cudnn-cu12>=9,<9.29",  # newer builds are Windows-only so far,
+]
+
+[project.scripts]
+tldw = "tldwatch.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"

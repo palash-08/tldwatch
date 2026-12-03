@@ -12,6 +12,8 @@ PARAGRAPH_SECONDS = 60  # Markdown groups lines into ~1 minute blocks
 
 def to_txt(result: TranscriptResult, source: Path) -> str:
     """One line per segment: `[0:00:03] text`."""
+    if not result.segments:
+        return ""
     return "\n".join(f"[{fmt_hms(s.start)}] {s.text}" for s in result.segments) + "\n"
 
 

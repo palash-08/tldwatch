@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import threading
 import wave
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -24,12 +26,29 @@ def _require(binary: str) -> str:
     return path
 
 
-def extract_wav(video: Path, wav_out: Path) -> Path:
+def _drain_stream(stream, chunks: list[str]) -> None:
+    """Read a subprocess pipe to EOF so it cannot block the main loop."""
+    if stream is None:
+        return
+    try:
+        chunks.append(stream.read())
+    finally:
+        stream.close()
+
+
+def extract_wav(
+    video: Path,
+    wav_out: Path,
+    *,
+    on_progress: Callable[[float], None] | None = None,
+) -> Path:
     """Convert any video/audio file to a 16 kHz mono 16-bit PCM WAV."""
     cmd = [
         _require("ffmpeg"),
         "-y",                    # overwrite output without asking
         "-loglevel", "error",    # only show real problems
+        "-progress", "pipe:1",   # emit key=value progress updates on stdout
+        "-nostats",
         "-i", str(video),        # input file
         "-vn",                   # drop the video stream
         "-ac", "1",              # mono
@@ -38,9 +57,45 @@ def extract_wav(video: Path, wav_out: Path) -> Path:
         str(wav_out),
     ]
     # A list (not a shell string) keeps spaces/commas in filenames safe.
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed:\n{result.stderr.strip()}")
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+    stderr_chunks: list[str] = []
+    err_thread = threading.Thread(
+        target=_drain_stream,
+        args=(proc.stderr, stderr_chunks),
+        daemon=True,
+    )
+    err_thread.start()
+
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if on_progress is not None and line.startswith("out_time_us="):
+                raw_us = line.split("=", 1)[1].strip()
+                try:
+                    on_progress(max(0.0, int(raw_us) / 1_000_000))
+                except ValueError:
+                    pass
+        returncode = proc.wait()
+    except BaseException:
+        proc.kill()
+        proc.wait()
+        raise
+    finally:
+        if proc.stdout is not None:
+            proc.stdout.close()
+        err_thread.join(timeout=2)
+
+    if returncode != 0:
+        stderr_text = "".join(stderr_chunks).strip()
+        if "does not contain any stream" in stderr_text:
+            raise RuntimeError(f"No audio stream found in {video.name}.")
+        raise RuntimeError(f"ffmpeg failed:\n{stderr_text}")
     return wav_out
 
 
@@ -57,7 +112,8 @@ def probe_duration(media: Path) -> float | None:
     ]
     result = subprocess.run(cmd, capture_output=True, text=True)
     try:
-        return float(result.stdout.strip())
+        duration = float(result.stdout.strip())
+        return duration if duration > 0 else None
     except ValueError:
         return None
 

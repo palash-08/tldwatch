@@ -69,6 +69,9 @@ def cuda_available() -> bool:
     """True if the libs load AND CTranslate2 sees a GPU."""
     if not ensure_cuda_libs():
         return False
-    import ctranslate2  # imported late on purpose, after the libs are loaded
+    try:
+        import ctranslate2  # imported late on purpose, after the libs are loaded
 
-    return ctranslate2.get_cuda_device_count() > 0
+        return ctranslate2.get_cuda_device_count() > 0
+    except (RuntimeError, OSError):
+        return False

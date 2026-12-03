@@ -11,7 +11,7 @@ from tldwatch.audio import SAMPLE_RATE, load_wav_float32
 from tldwatch.cuda import cuda_available
 
 DEFAULT_LOCAL_MODEL = Path.home() / "tldwatch-pilot" / "model"
-DEFAULT_MODEL_NAME = "large-v3-turbo"
+DEFAULT_MODEL_NAME = "large-v3"
 
 
 def default_model() -> str:

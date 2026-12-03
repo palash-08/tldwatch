@@ -1,6 +1,6 @@
 # tldwatch
 
-Local CLI for turning lecture videos into timestamped text with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (`large-v3-turbo`).
+Local CLI for turning lecture videos into timestamped text with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (`large-v3`).
 
 ## Requirements
 
@@ -17,7 +17,7 @@ uv sync --extra cuda       # GPU: installs NVIDIA cuBLAS/cuDNN (~1 GB, once)
 uv tool install ".[cuda]"  # optional: install `tldw` globally (~/.local/bin)
 ```
 
-On the first run, `large-v3-turbo` (~1.6 GB) downloads from Hugging Face and is cached locally.
+On the first run, `large-v3` (~3 GB) downloads from Hugging Face and is cached locally.
 
 ## Usage
 

@@ -14,6 +14,7 @@ from typing import NoReturn, TextIO
 from tldwatch import __version__
 from tldwatch.audio import extract_wav, probe_duration
 from tldwatch.formatters import FORMATTERS
+from tldwatch.ocr import read_screen, require_tesseract
 from tldwatch.progress import ProgressBar, fmt_hms, format_size, style, supports_color
 from tldwatch.transcribe import default_model, resolve_device, transcribe_wav
 
@@ -21,11 +22,12 @@ _EXAMPLES = """\
 Examples:
   tldw lecture.mp4
   tldw lecture.mp4 -f md -o notes.md
+  tldw lecture.mp4 --ocr -f md          # speech + cleaned on-screen text
   tldw lecture.mp4 -o ./notes/ --language auto
   tldw lecture.mp4 --device cpu --model medium"""
 
 _SECTION_RE = re.compile(
-    r"^(Usage|Arguments|Output|Model & Device|Transcription|General|Examples):",
+    r"^(Usage|Arguments|Output|Model & Device|Transcription|Screen text|General|Examples):",
     re.MULTILINE,
 )
 _OPTION_LINE_RE = re.compile(
@@ -95,6 +97,16 @@ def _positive_int(value: str) -> int:
     return parsed
 
 
+def _unit_float(value: str) -> float:
+    try:
+        parsed = float(value)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(f"invalid float value: {value!r}") from err
+    if not 0 < parsed < 1:
+        raise argparse.ArgumentTypeError(f"must be between 0 and 1, got {parsed}")
+    return parsed
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = _TldwArgumentParser(
         prog="tldw",
@@ -144,6 +156,16 @@ def build_parser() -> argparse.ArgumentParser:
     tx_group.add_argument(
         "--no-vad", action="store_true",
         help="Disable Silero VAD silence skipping",
+    )
+
+    ocr_group = parser.add_argument_group("Screen text")
+    ocr_group.add_argument(
+        "--ocr", action="store_true",
+        help="Also read on-screen text (slides, code) with tesseract",
+    )
+    ocr_group.add_argument(
+        "--scene-threshold", type=_unit_float, default=0.3, metavar="<0-1>",
+        help="Frame sensitivity for --ocr, lower = more (default: 0.3)",
     )
 
     gen_group = parser.add_argument_group("General")
@@ -220,6 +242,8 @@ def main(argv: list[str] | None = None) -> None:
         _validate_output_target(out)
         # Validate device/compute-type compatibility before running ffmpeg.
         resolve_device(args.device, args.compute_type)
+        if args.ocr:
+            require_tesseract()
     except (RuntimeError, ValueError) as err:
         sys.exit(f"Error: {err}")
 
@@ -257,6 +281,17 @@ def main(argv: list[str] | None = None) -> None:
                 show_progress=not args.quiet,
                 on_status=report_status,
             )
+
+            screen_info = None
+            if args.ocr:
+                screen_info = read_screen(
+                    video,
+                    Path(tmp),
+                    threshold=args.scene_threshold,
+                    duration=duration,
+                    show_progress=not args.quiet,
+                )
+                result.screen = screen_info.texts
     except KeyboardInterrupt:
         sys.stderr.write("\nInterrupted.\n")
         sys.exit(130)
@@ -282,6 +317,13 @@ def main(argv: list[str] | None = None) -> None:
             f"Done:   {len(result.segments):,} {seg_label} in {fmt_hms(result.wall_time)} "
             f"({result.realtime_factor:.1f}x realtime)"
         )
+        if screen_info is not None:
+            n_lines = sum(len(s.lines) for s in screen_info.texts)
+            print(
+                f"Screen: {screen_info.frames_scanned:,} frames scanned, "
+                f"{len(screen_info.texts):,} with new text ({n_lines:,} lines) "
+                f"in {fmt_hms(screen_info.wall_time)}"
+            )
         print(f"Output: {out}")
 
 

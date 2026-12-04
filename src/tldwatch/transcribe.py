@@ -8,11 +8,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tldwatch.audio import SAMPLE_RATE, load_wav_float32
+from tldwatch.cleanup import ScreenText
 from tldwatch.cuda import cuda_available
 from tldwatch.progress import ProgressBar, fmt_hms
 
 DEFAULT_LOCAL_MODEL = Path.home() / "tldwatch-pilot" / "model"
-DEFAULT_MODEL_NAME = "large-v3"
+DEFAULT_MODEL_NAME = "large-v3-turbo"
 
 
 def default_model() -> str:
@@ -40,6 +41,7 @@ class TranscriptResult:
     compute_type: str = ""
     language: str = ""
     language_probability: float = 0.0
+    screen: list[ScreenText] = field(default_factory=list)  # filled by --ocr
 
     @property
     def realtime_factor(self) -> float:
